@@ -114,6 +114,8 @@ main{padding:14px 16px calc(env(safe-area-inset-bottom) + 96px);max-width:720px;
 .car.on{border-color:#b91c1c;background:#fef2f2}.car.on .box{background:#b91c1c;border-color:#b91c1c}
 .outs{margin-top:14px}.outs>summary{color:var(--mute);font-size:14px;padding:6px 2px;cursor:pointer}.outs .car{opacity:.55}
 .prog{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:14px;font-weight:600}
+.dmg{display:block;color:#b91c1c;font-weight:800;font-size:15px}
+.paper .tag .dmg{display:inline;color:#000;font-size:14px;margin-right:6px}
 .hm{font-size:12px;font-weight:600;border-radius:10px;padding:2px 8px;background:#fef3c7;color:#92400e;margin-right:6px}
 .hm.ok{background:#dcfce7;color:var(--green)}.homec{border-color:#bfdbfe}
 .cpy{border:1px solid #bfdbfe;background:var(--soft);color:var(--blue);border-radius:8px;padding:4px 10px;font-size:14px;font-weight:600;margin:0 4px}
@@ -479,7 +481,7 @@ async function formScreen(key) {
   const tint = (p) => { const col = colorOf(p); return `background:${col}24;border-color:${col}66;border-inline-start:7px solid ${col}`; };
   const row = (c) => `<button class="car ${c.done ? "done" : ""}${picking && !c.out ? " pk" : ""}${picked.has(c.lot) ? " on" : ""}" data-l="${c.lot}"${multi ? ` style="${tint(placeOf(c))}"` : ""}>
       ${picking && !c.out ? `<span class="box">${picked.has(c.lot) ? "✓" : ""}</span>` : ""}<span class="lot">${c.done ? "✓" : `<small>${lay(f).unit}</small>${no(f, c)}`}</span>
-      <span class="t"><b>${H(carTitle(c))}</b><span>${H(val(c, "plate") || "—")} · ${H(val(c, "color") || "—")}${val(c, "year") ? " · " + H(val(c, "year")) : ""}${isLease(f) && val(c, "km") ? " · " + H(val(c, "km")) + " ק\"מ" : ""}${c.done ? ` · ${lay(f).unit} ` + no(f, c) : ""}</span>${isLease(f) ? `<span class="where">${TIER[c.base.tier] || ""}${lay(f).home ? ` · ${homeDone(f, c) ? "🏠 ✓" : "🏠 חסר"}` : ""}</span>` : ""}</span>
+      <span class="t"><b>${H(carTitle(c))}</b><span>${H(val(c, "plate") || "—")} · ${H(val(c, "color") || "—")}${val(c, "year") ? " · " + H(val(c, "year")) : ""}${isLease(f) && val(c, "km") ? " · " + H(val(c, "km")) + " ק\"מ" : ""}${c.done ? ` · ${lay(f).unit} ` + no(f, c) : ""}</span>${isLease(f) ? `<span class="where">${TIER[c.base.tier] || ""}${lay(f).home ? ` · ${homeDone(f, c) ? "🏠 ✓" : "🏠 חסר"}` : ""}</span>` : ""}${c.base.damage ? `<span class="dmg">${H(c.base.damage)}</span>` : ""}</span>
       ${counts[c.lot] ? `<span class="ph">📷 ${counts[c.lot]}</span>` : ""}</button>`;
   const draw = () => {
     const q = query.trim().toLowerCase(), qd = digits(q);
@@ -562,7 +564,7 @@ async function carScreen(key, lot) {
   app.innerHTML = `<div class="top"><button class="bk" id="bk">→ רשימה</button><h1>${L.unit} ${no(f, car)} · ${H(carTitle(car))}</h1></div><main>
     <div class="card"><div class="info"><b>${H(val(car, "plate") || "—")}</b>${val(car, "plate") ? ` <button class="cpy" data-copy="${H(val(car, "plate"))}">📋 העתק</button>` : ""} · ${H(val(car, "color") || "")} · ${H(val(car, "year") || "")}
       · יד ${H(val(car, "hand") || "—")} · ${H(val(car, "km") ? val(car, "km") + " ק\"מ" : "")}<br>
-      <span style="color:var(--mute)">${H(val(car, "fees"))}</span></div></div>
+      <span style="color:var(--mute)">${H(val(car, "fees"))}</span>${car.base.damage ? `<span class="dmg" style="margin-top:6px">${H(car.base.damage)}</span>` : ""}</div></div>
     ${L.cards ? L.cards.map((cd) => `<div class="card${cd.home ? " homec" : ""}"><h3>${H(cd.title)}${cd.home ? ` <span class="hm${homeDone(f, car) ? " ok" : ""}" id="hm">${homeDone(f, car) ? "✓ הושלם" : "חסר"}</span>` : ""}</h3>`
         + (cd.grid ? `<div class="two">${cd.fields.map(input).join("")}</div>` : cd.fields.map(area).join(""))
         + (cd.photos ? `<div class="sec" style="margin-top:4px">תמונות</div><div class="photos" id="photos"></div>` : "") + `</div>`).join("")
@@ -641,7 +643,7 @@ function viewPhoto(src, id, after) {
 // ---------------------------------------------------------------- the paper page: the same lines as the printed form
 const LONG = new Set(["rank", "sold_km", "fees", "notes", "notes2", "location", "lawyer", "checks", "tires", "invest", "ownership", "inspect_all", "exp_all", "faults"]);
 function paperBlock(f, car) {
-  return `<div class="paper"><div class="tag">${lay(f).unit} ${no(f, car)}</div>${lay(f).print.map((line) =>
+  return `<div class="paper"><div class="tag">${lay(f).unit} ${no(f, car)}${car.base.damage ? ` <b class="dmg">${H(car.base.damage)}</b>` : ""}</div>${lay(f).print.map((line) =>
     // each label + field stays together; a crowded line wraps on the phone instead of breaking words
     `<div class="pl">${line.map(([k, label, w]) => `<span class="pc" style="flex:${w === "*" ? 1 : w} 1 auto">`
       + `${label ? `<span class="pb">${H(label)}</span>` : ""}`
@@ -675,8 +677,9 @@ async function pageScreen(key, lot) {
 function paperImage(f, car) {
   const W = 1200, PAD = 36, GAP = 10, LH = 46, FONT = 28;
   const c = document.createElement("canvas"), x = c.getContext("2d");
-  const lay = [];
-  let y = PAD + 30;
+  const placed = [];
+  const dmg = car.base && car.base.damage;
+  let y = PAD + 30 + (dmg ? 44 : 0);
   x.font = `bold ${FONT}px Arial`;
   for (const line of lay(f).print) {
     const labels = line.map(([, label]) => (label ? x.measureText(label).width + GAP : 0));
@@ -696,7 +699,7 @@ function paperImage(f, car) {
       rows = Math.max(rows, cell.lines.length);
       return cell;
     });
-    lay.push({ y, cells, rows });
+    placed.push({ y, cells, rows });
     y += LH * rows;
   }
   c.width = W; c.height = y + PAD - 10;
@@ -704,7 +707,8 @@ function paperImage(f, car) {
   x.direction = "rtl"; x.textBaseline = "alphabetic";
   x.fillStyle = "#6b7280"; x.font = `22px Arial`; x.textAlign = "left";
   x.fillText(`${lay(f).unit} ${no(f, car)} · ${f.name || "מכרז " + f.key}${f.date ? " · " + dateLine(f) : ""}`, PAD, PAD);
-  for (const { y: top, cells, rows } of lay) {
+  if (dmg) { x.fillStyle = "#000"; x.font = `bold 32px Arial`; x.textAlign = "right"; x.fillText(dmg, W - PAD, PAD + 44); }
+  for (const { y: top, cells, rows } of placed) {
     for (const cell of cells) {
       x.fillStyle = "#000"; x.textAlign = "right";
       if (cell.label) { x.font = `bold ${FONT}px Arial`; x.fillText(cell.label, cell.lx, top + LH * rows - 14); }
@@ -731,6 +735,7 @@ function wrap(x, text, width) {
 function carText(f, car) {
   if (lay(f).share === "print") {   // every filled line of the form, in its order (a leasing list ends with the questions)
     const out = [`*${lay(f).unit} ${no(f, car)} · ${carTitle(car)}*`, `${f.name || ""}${f.date ? " · " + dateLine(f) : ""}`];
+    if (car.base.damage) out.push(`*${car.base.damage}*`);
     for (const line of lay(f).print) for (const [k, label] of line) {
       const v = val(car, k);
       const ask = (lay(f).always || []).includes(k);         // a question for the seller stays even when empty
