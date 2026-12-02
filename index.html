@@ -253,6 +253,26 @@ async function importForm(d) {
     if (have) have.base = base;
     else { f.cars.push({ lot: c.lot, base, mine: {}, done: false }); added++; }
   }
+  let gone = 0;
+  if (isLease(f) && d.list) {
+    // the company's newest list: update the cars sent before (place, price) and mark the ones no longer on it
+    const sent = new Set(d.cars.map((c) => c.lot));
+    const when = (d.date || "").split("-").reverse().slice(0, 2).join(".");
+    for (const car of f.cars) {
+      if (sent.has(car.lot)) continue;
+      const row = d.list[String(car.base.plate)];
+      if (row) {
+        [car.base.place, car.base.price] = row;
+        if (row[2]) car.base.price_note = row[2]; else delete car.base.price_note;
+        delete car.base.is_new; delete car.base.gone;
+      } else if (!car.base.gone) {
+        car.base.gone = `❌ ירד מהרשימה${when ? " של " + when : ""} (כנראה נמכר)`;
+        delete car.base.is_new; delete car.base.price_note;
+        gone++;
+      }
+    }
+    f.list_key = d.list_key;
+  }
   let copied = 0;
   if (isLease(f)) {
     // a car that was on an earlier leasing list: bring what was filled there (newest list first), not the price
@@ -270,11 +290,12 @@ async function importForm(d) {
       }
     }
   }
-  if (isLease(f)) f.cars.sort((a, b) => (a.base.place ?? 1e9) - (b.base.place ?? 1e9));
+  if (isLease(f)) f.cars.sort((a, b) => (a.base.gone ? 1 : 0) - (b.base.gone ? 1 : 0) || (a.base.place ?? 1e9) - (b.base.place ?? 1e9));
   else f.cars.sort((a, b) => a.lot - b.lot);
   await putForm(f);
   toast((old ? `הטופס עודכן: ${d.cars.length} רכבים${added ? `, ${added} חדשים` : ""}` : `נקלט טופס עם ${d.cars.length} רכבים`)
-    + (copied ? ` · אצל ${copied} הועתק מה שמילאת ברשימה הקודמת` : ""), copied ? 4000 : undefined);
+    + (gone ? ` · ${gone} ירדו מהרשימה` : "")
+    + (copied ? ` · אצל ${copied} הועתק מה שמילאת ברשימה הקודמת` : ""), copied || gone ? 4500 : undefined);
   location.hash = "#f/" + f.key;
 }
 
@@ -673,7 +694,7 @@ const LONG = new Set(["rank", "sold_km", "fees", "notes", "notes2", "location", 
 // The highlighted notes the tool puts on a leasing car: damage class (מ / ב-ש) and a price change since the last list
 function flags(car) {
   const b = (car && car.base) || {};
-  return [b.is_new && { cls: "nw", text: "🆕 חדש ברשימה" }, b.damage && { cls: "dmg", text: b.damage },
+  return [b.gone && { cls: "dmg", text: b.gone }, b.is_new && { cls: "nw", text: "🆕 חדש ברשימה" }, b.damage && { cls: "dmg", text: b.damage },
     b.price_note && { cls: "pn", text: b.price_note },
     car && car.copied && { cls: "cp2", text: car.copied }].filter(Boolean);
 }
