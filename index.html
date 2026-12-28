@@ -31,6 +31,12 @@ main{padding:14px 16px calc(env(safe-area-inset-bottom) + 96px);max-width:720px;
  display:flex;flex-direction:column;gap:4px}
 .tile .h{font-size:13px;color:var(--mute);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .tile .n{font-weight:700;font-size:15px}
+.cobox{border:2px solid #cbd5e1;border-radius:16px;padding:14px;margin:0 0 14px;background:var(--card)}.cobox h2{margin:0 0 10px;font-size:22px}
+.cats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cat{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:14px 12px;border-radius:12px;border:2px solid;font:inherit;font-size:14px;color:var(--ink);text-align:right}
+.cat b{font-size:18px}.cat .dt{font-size:13px;color:var(--mute)}
+.cat.c-lease{background:#eff6ff;border-color:#93c5fd}.cat.c-rental{background:#f5f3ff;border-color:#c4b5fd}
+.ct.c-lease,.ahead.c-lease b{color:#1d4ed8}.ct.c-rental,.ahead.c-rental b{color:#6d28d9}
 .tile .d{font-size:14px;color:var(--blue);font-weight:600}
 .tile .c{margin-top:auto;font-size:13px;color:var(--mute)}
 .tile .bar{height:5px;border-radius:3px;background:var(--line);overflow:hidden}.tile .bar i{display:block;height:100%;background:var(--green)}
@@ -229,6 +235,12 @@ function dateLine(f) {
   return `${day} ${dd}${f.time ? " · " + f.time : ""}`;
 }
 const houseShort = (h) => String(h || "").replace(/חברת עורכי דין|עורכי דין|ושות'?|משרד עו"ד/g, "").replace(/\s+/g, " ").trim();
+// a leasing list: its company (the big box on the home screen) and its category in it. Forms sent before these were
+// saved carry them in the name ("שלמה סיקסט · השכרה").
+const CAT = { lease: "🚗 ליסינג", rental: "🔑 השכרה" };
+const catOf = (f) => f.group || (/· השכרה$/.test(f.name || "") ? "rental" : "lease");
+const companyOf = (f) => f.company || String(f.name || "ליסינג").replace(/ · השכרה$/, "");
+const formTitle = (f) => isLease(f) ? `${CAT[catOf(f)]} · ${companyOf(f)}` : f.name || "מכרז " + f.key;
 const carTitle = (c) => val(c, "type") || "רכב";
 
 // ---------------------------------------------------------------- getting a form from the computer
@@ -245,6 +257,8 @@ async function importForm(d) {
   const f = old || { key: d.key, added: Date.now(), cars: [] };
   Object.assign(f, { house: d.house || f.house || "", name: d.name || f.name || "", date: d.date || f.date || "", time: d.time || f.time || "" });
   if (d.kind) f.kind = d.kind;
+  if (d.group) f.group = d.group;
+  if (d.company) f.company = d.company;
   if (d.layout) f.layout = d.layout;
   let added = 0;
   for (const c of d.cars) {
@@ -395,18 +409,19 @@ async function route() {
 
 async function home() {
   const forms = (await allForms()).sort(byWhen);
-  app.innerHTML = `<div class="top"><h1>טפסי מכרז</h1></div><main>
+  app.innerHTML = `<div class="top"><h1>הטפסים שלי</h1></div><main>
     <div class="acts"><button class="big" id="scan">קלוט טופס מהמחשב</button><button class="big alt" id="of">פתח קובץ</button></div>
-    ${forms.length ? `<input class="search" id="gq" type="search" placeholder="חיפוש רכב בכל המכרזים: מספר רכב או סוג" value="${H(homeQuery)}">` : ""}
+    ${forms.length ? `<input class="search" id="gq" type="search" placeholder="חיפוש רכב בכל הטפסים: מספר רכב או סוג" value="${H(homeQuery)}">` : ""}
     <div id="tiles">${forms.length ? `<button class="alltile" id="allcars"><b>🚗 כל הרכבים</b>
-      <span>${forms.reduce((n, f) => n + f.cars.length, 0)} רכבים מ-${forms.length} מכרזים · סוג, מספר וצבע ברשימה אחת</span></button>` : ""}${forms.length
-      ? `<div class="grid">${forms.map(tile).join("")}</div>`     // one grid by date; the area is the label under each tile
+      <span>${forms.reduce((n, f) => n + f.cars.length, 0)} רכבים מ-${forms.length} טפסים · סוג, מספר וצבע ברשימה אחת</span></button>` : ""}${forms.length
+      ? companyBoxes(forms.filter(isLease)) + (forms.some((f) => !isLease(f))
+        ? `${forms.some(isLease) ? `<div class="sec">מכרזים</div>` : ""}<div class="grid">${forms.filter((f) => !isLease(f)).map(tile).join("")}</div>` : "")
     : `<div class="empty">עדיין אין טפסים.<br>בכלי במחשב: פתח את הטופס ← <b>שלח לטלפון</b>,<br>ואז כאן: <b>קלוט טופס מהמחשב</b>.</div>`}</div>
     <div id="found"></div>
     </main>`;
   $("#scan").onclick = startScan;
   $("#of").onclick = () => $("#file").click();
-  app.querySelectorAll(".tile").forEach((t) => (t.onclick = () => (location.hash = "#f/" + t.dataset.k)));
+  app.querySelectorAll(".tile,.cat").forEach((t) => (t.onclick = () => (location.hash = "#f/" + t.dataset.k)));
   app.querySelectorAll(".area").forEach((b) => (b.onclick = () => setArea(b.dataset.k)));
   if (!forms.length) return;
   $("#allcars").onclick = () => (location.hash = "#all");
@@ -423,7 +438,7 @@ async function home() {
       `<button class="car ${c.done ? "done" : ""}" data-k="${H(f.key)}" data-l="${c.lot}">
         <span class="lot">${c.done ? "✓" : `<small>${lay(f).unit}</small>${no(f, c)}`}</span>
         <span class="t"><b>${H(carTitle(c))}</b><span>${H(val(c, "plate") || "—")} · ${H(val(c, "color") || "—")}</span>
-        <span class="where">${H(f.name || "מכרז " + f.key)}${f.date ? " · " + H(dateLine(f)) : ""}${val(c, "location") ? "<br>📍 " + H(val(c, "location")) : ""}</span></span></button>`).join("")
+        <span class="where">${H(formTitle(f))}${f.date ? " · " + H(dateLine(f)) : ""}${val(c, "location") ? "<br>📍 " + H(val(c, "location")) : ""}</span></span></button>`).join("")
       : `<div class="empty">לא נמצא רכב באף מכרז</div>`;
     $("#found").querySelectorAll(".car").forEach((b) => (b.onclick = async () => {
       const f = await getForm(b.dataset.k), c = f && f.cars.find((x) => x.lot === +b.dataset.l);
@@ -454,7 +469,7 @@ async function allCarsScreen() {
       if (!cars.length) return "";
       const places = [...new Set(f.cars.map((c) => val(c, "location").replace(/\s+/g, " ").trim()))];
       const col = (c) => places.length > 1 ? PLACE_COLORS[places.indexOf(val(c, "location").replace(/\s+/g, " ").trim()) % PLACE_COLORS.length] : "";
-      return `<div class="ahead"><b>${H(f.name || "מכרז " + f.key)}</b><span>${H(dateLine(f))}${f.area ? " · 📍 " + H(f.area) : ""}</span></div>`
+      return `<div class="ahead ${isLease(f) ? "c-" + catOf(f) : ""}"><b>${H(formTitle(f))}</b><span>${H(dateLine(f))}${f.area ? " · 📍 " + H(f.area) : ""}</span></div>`
         + cars.map((c) => `<button class="arow ${c.done ? "done" : ""}" data-k="${H(f.key)}" data-l="${c.lot}"${col(c) ? ` style="border-inline-start:5px solid ${col(c)}"` : ""}>
           <span class="an">${c.done ? "✓" : no(f, c)}</span><b>${H(carTitle(c))}</b>
           <span class="ap">${H(val(c, "plate") || "—")}</span><span class="ac">${H(val(c, "color") || "")}</span></button>`).join("");
@@ -491,6 +506,21 @@ function tile(f) {
     <span class="bar"><i style="width:${cars.length ? (100 * done) / cars.length : 0}%"></i></span></button>
     <button class="area ${f.area ? "on" : ""}" data-k="${H(f.key)}">📍 ${f.area ? H(f.area) : "הוסף אזור"}</button></div>`;
 }
+// the leasing forms: one big box per company, its categories inside
+function companyBoxes(forms) {
+  const boxes = new Map();
+  for (const f of forms) {
+    const k = companyOf(f).toLowerCase();
+    if (!boxes.has(k)) boxes.set(k, []);
+    boxes.get(k).push(f);
+  }
+  return [...boxes.values()].map((list) => `<div class="cobox"><h2>${H(companyOf(list[0]))}</h2><div class="cats">${
+    list.sort((a, b) => catOf(a).localeCompare(catOf(b)) || (b.date || "").localeCompare(a.date || "")).map((f) => {
+      const cars = f.cars.filter((c) => !c.out && !c.base.gone), fresh = cars.filter((c) => c.base.is_new).length;
+      return `<button class="cat c-${catOf(f)}" data-k="${H(f.key)}"><b>${CAT[catOf(f)]}</b><span>${cars.length} רכבים · ${cars.filter((c) => c.done).length} נבדקו</span>`
+        + `${fresh ? `<span class="nw">🆕 ${fresh} חדשים</span>` : ""}<span class="dt">${H((f.date || "").split("-").reverse().join("."))}</span></button>`;
+    }).join("")}</div></div>`).join("");
+}
 async function setArea(key) {
   const f = await getForm(key);
   if (!f) return;
@@ -509,9 +539,9 @@ async function formScreen(key) {
   if (!f) { location.hash = ""; return; }
   const counts = {};
   (await tx("photos", "readonly", (s) => s.getAll())).filter((p) => p.key === key).forEach((p) => (counts[p.lot] = (counts[p.lot] || 0) + 1));
-  app.innerHTML = `<div class="top"><button class="bk" id="bk">→ טפסים</button><h1>${H(f.name || "מכרז " + f.key)}</h1>
+  app.innerHTML = `<div class="top"><button class="bk" id="bk">→ טפסים</button><h1>${H(formTitle(f))}</h1>
     <button class="mn" id="pick">בחר</button><button class="mn" id="pr">הדפס</button></div><main>
-    <div class="muted" style="color:var(--mute);font-size:14px;margin:-2px 2px 10px">${H(houseShort(f.house))} · ${H(dateLine(f))}</div>
+    <div class="muted" style="color:var(--mute);font-size:14px;margin:-2px 2px 10px">${isLease(f) ? `<b class="ct c-${catOf(f)}">${CAT[catOf(f)]}</b>` : H(houseShort(f.house))} · ${H(dateLine(f))}</div>
     <div class="seg"><button id="all">📄 הטופס המלא (כמו בדף)</button></div>
     <input class="search" id="q" type="search" placeholder="חיפוש לפי מספר רכב, סוג או ${isLease(f) ? "מקום" : "פריט"}" value="${H(query)}">
     <div id="list"></div>
@@ -530,7 +560,7 @@ async function formScreen(key) {
   const tint = (p) => { const col = colorOf(p); return `background:${col}24;border-color:${col}66;border-inline-start:7px solid ${col}`; };
   const row = (c) => `<button class="car ${c.done ? "done" : ""}${picking && !c.out ? " pk" : ""}${picked.has(c.lot) ? " on" : ""}" data-l="${c.lot}"${multi ? ` style="${tint(placeOf(c))}"` : ""}>
       ${picking && !c.out ? `<span class="box">${picked.has(c.lot) ? "✓" : ""}</span>` : ""}<span class="lot">${c.done ? "✓" : `<small>${lay(f).unit}</small>${no(f, c)}`}</span>
-      <span class="t"><b>${H(carTitle(c))}</b><span>${H(val(c, "plate") || "—")} · ${H(val(c, "color") || "—")}${val(c, "year") ? " · " + H(val(c, "year")) : ""}${isLease(f) && val(c, "km") ? " · " + H(val(c, "km")) + " ק\"מ" : ""}${c.done ? ` · ${lay(f).unit} ` + no(f, c) : ""}</span>${isLease(f) ? `<span class="where">${TIER[c.base.tier] || ""}${lay(f).home ? ` · ${homeDone(f, c) ? "🏠 ✓" : "🏠 חסר"}` : ""}</span>` : ""}${flagsHtml(c)}</span>
+      <span class="t"><b>${H(carTitle(c))}</b><span>${H(val(c, "plate") || "—")} · ${H(val(c, "color") || "—")}${val(c, "year") ? " · " + H(val(c, "year")) : ""}${isLease(f) && val(c, "km") ? " · " + H(val(c, "km")) + " ק\"מ" : ""}${c.done ? ` · ${lay(f).unit} ` + no(f, c) : ""}</span>${isLease(f) ? `<span class="where"><b class="ct c-${catOf(f)}">${CAT[catOf(f)]}</b> · ${TIER[c.base.tier] || ""}${lay(f).home ? ` · ${homeDone(f, c) ? "🏠 ✓" : "🏠 חסר"}` : ""}</span>` : ""}${flagsHtml(c)}</span>
       ${counts[c.lot] ? `<span class="ph">📷 ${counts[c.lot]}</span>` : ""}</button>`;
   const draw = () => {
     const q = query.trim().toLowerCase(), qd = digits(q);
@@ -699,7 +729,9 @@ function flags(car) {
     car && car.copied && { cls: "cp2", text: car.copied }].filter(Boolean);
 }
 function flagsHtml(car) {
-  return flags(car).map((t) => `<span class="${t.cls}">${H(t.text)}</span>`).join("");
+  // the row already says 🔑 השכרה: repeat it only when there is more to say (who listed it as rental)
+  return flags(car).map((t) => ({ ...t, text: t.text.replace(/^🔑 מהשכרה(?! \()( · )?/, "") })).filter((t) => t.text)
+    .map((t) => `<span class="${t.cls}">${H(t.text)}</span>`).join("");
 }
 
 function paperBlock(f, car) {
